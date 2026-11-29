@@ -37,8 +37,6 @@ import { UsageTrendChart } from "@/components/charts/UsageTrendChart";
 import { ModelDistributionChart } from "@/components/charts/ModelDistributionChart";
 import { ApiKeyManagement } from "@/components/ApiKeyManagement";
 import { SessionRollups } from "@/components/SessionRollups";
-import { PromptVersionAnalytics } from "@/components/PromptVersionAnalytics";
-import { CustomerProfitability } from "@/components/CustomerProfitability";
 import { WebhookManagement } from "@/components/WebhookManagement";
 import { ProjectRetentionSettings } from "@/components/ProjectRetentionSettings";
 import { DashboardHeader } from "@/components/DashboardHeader";
@@ -301,7 +299,7 @@ export default function Dashboard() {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch("/api/stripe/portal", { method: "POST", headers });
+      const res = await fetch("/api/billing/portal", { method: "POST", headers });
       const data = await res.json();
 
       if (res.ok && data.url) {
@@ -521,7 +519,7 @@ export default function Dashboard() {
           schema: "public",
           table: "usage_logs",
         },
-        (payload) => {
+        (payload: any) => {
           console.log("[realtime] Live INSERT event received on usage_logs:", payload.new);
           const newRow = payload.new;
           if (newRow) {
@@ -1332,9 +1330,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* ── Customer Profitability & Stripe Margin Tracking Bento View ───────── */}
-        <CustomerProfitability />
-
+        
         {/* ── Slack & Discord Webhook Integration Management ──────────────────── */}
         <WebhookManagement />
 
@@ -1350,9 +1346,7 @@ export default function Dashboard() {
         {/* ── Multi-Call Agent Session Rollups Bento View ───────── */}
         <SessionRollups />
 
-        {/* -- Prompt Version Registry & Unit Economics --------- */}
-        <PromptVersionAnalytics />
-
+        
         {/* ── API Key Management Bento Card ─────────────────── */}
         <div id="api-key-management-section">
         <ApiKeyManagement

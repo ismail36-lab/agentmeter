@@ -4,3 +4,7 @@ node_modules/
 .vercel
 .env*
 !.env.example
+
+# Generated artifacts — not tracked in source control
+repomix-output.xml
+tsconfig.tsbuildinfo

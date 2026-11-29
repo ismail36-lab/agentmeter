@@ -312,11 +312,11 @@ export default function Home() {
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed max-w-md">
-                  SSO &amp; SAML, custom data retention, dedicated infrastructure, SLA guarantees,
+                  Custom data retention, dedicated infrastructure, SLA guarantees,
                   RBAC, and white-glove onboarding for teams with 200+ engineers.
                 </p>
                 <ul className="flex flex-wrap gap-x-4 gap-y-1 mt-2.5 text-[11px] font-mono text-zinc-500">
-                  {["Custom log volume", "365-day retention", "SAML SSO", "Dedicated support", "Custom SLA"].map((f) => (
+                  {["Custom log volume", "365-day retention", "Role-based access", "Dedicated support", "Custom SLA"].map((f) => (
                     <li key={f} className="flex items-center gap-1">
                       <Check className="h-2.5 w-2.5 text-indigo-400 shrink-0" />
                       {f}
