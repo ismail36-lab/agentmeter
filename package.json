@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --no-warnings --import ./tests/register.mjs --test \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@react-email/components": "^1.0.12",
