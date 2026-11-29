@@ -8,8 +8,10 @@ export const dynamic = "force-dynamic";
 // DELETE /api/keys/:id — revoke (is_active = false) or delete key
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+
   const supabase = createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
 
@@ -37,14 +39,14 @@ export async function DELETE(
     const res = await supabaseAdmin
       .from("api_keys")
       .delete()
-      .eq("id", params.id)
+      .eq("id", id)
       .eq("user_id", user.id);
     error = res.error;
   } else {
     const res = await supabaseAdmin
       .from("api_keys")
       .update({ is_active: false })
-      .eq("id", params.id)
+      .eq("id", id)
       .eq("user_id", user.id);
     error = res.error;
   }

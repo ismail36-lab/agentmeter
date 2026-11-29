@@ -17,8 +17,10 @@ type RetentionDays = (typeof ALLOWED_RETENTION_DAYS)[number];
 // ---------------------------------------------------------------------------
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: projectId } = await params;
+
   const supabase = createClient();
   const {
     data: { user },
@@ -28,8 +30,6 @@ export async function GET(
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const projectId = params.id;
 
   // Any project member can read settings (viewer and above).
   const auth = await authorizeRole(projectId, "viewer");
@@ -96,8 +96,10 @@ export async function GET(
 // ---------------------------------------------------------------------------
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: projectId } = await params;
+
   const supabase = createClient();
   const {
     data: { user },
@@ -107,8 +109,6 @@ export async function PATCH(
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const projectId = params.id;
 
   // Only admins and owners may mutate project settings.
   const auth = await authorizeRole(projectId, "admin");
