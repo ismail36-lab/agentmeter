@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -82,14 +83,17 @@ export async function POST(req: NextRequest) {
       ...(bcc && { bcc }),
     };
 
+    const requestId = getRequestId(req);
     const { data, error } = await resend.emails.send(emailPayload);
 
     if (error) {
-      console.error("[send-email] Resend API error:", error);
-      return NextResponse.json(
-        { error: "Failed to send email", details: error.message || error },
-        { status: 500 }
-      );
+      return apiErrorResponse({
+        status: 500,
+        code: "EMAIL_SEND_FAILED",
+        error: "Failed to send email",
+        requestId,
+        cause: error,
+      });
     }
 
     return NextResponse.json(
@@ -101,11 +105,13 @@ export async function POST(req: NextRequest) {
       { status: 200 }
     );
   } catch (err: any) {
-    console.error("[send-email] Unexpected error:", err);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: err.message || String(err) },
-      { status: 500 }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "EMAIL_INTERNAL_ERROR",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      cause: err,
+    });
   }
 }
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -101,11 +102,14 @@ async function handleCheckout(req: NextRequest) {
 
   if (!lsRes.ok) {
     const errBody = await lsRes.text();
-    console.error("Lemon Squeezy Checkout Error:", lsRes.status, errBody);
-    return NextResponse.json(
-      { error: "Lemon Squeezy rejected the checkout request.", details: errBody },
-      { status: 502 }
-    );
+    return apiErrorResponse({
+      status: 502,
+      code: "CHECKOUT_UPSTREAM_REJECTED",
+      error: "Lemon Squeezy rejected the checkout request.",
+      requestId: getRequestId(req),
+      cause: errBody,
+      logContext: { upstreamStatus: lsRes.status },
+    });
   }
 
   const lsData = await lsRes.json();

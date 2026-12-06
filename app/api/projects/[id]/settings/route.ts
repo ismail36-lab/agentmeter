@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { authorizeRole } from "@/lib/rbac";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -205,19 +206,25 @@ export async function PATCH(
       .maybeSingle();
 
     if (updateError) {
-      console.error("[project settings PATCH] DB update error:", updateError.message);
-      return NextResponse.json(
-        { error: "Failed to update project settings", details: updateError.message },
-        { status: 500 }
-      );
+      return apiErrorResponse({
+        status: 500,
+        code: "PROJECT_SETTINGS_UPDATE_FAILED",
+        error: "Failed to update project settings",
+        requestId: getRequestId(req),
+        cause: updateError.message,
+        logContext: { projectId },
+      });
     }
     updatedProject = data;
   } catch (err: any) {
-    console.error("[project settings PATCH] DB exception:", err);
-    return NextResponse.json(
-      { error: "Failed to update project settings", details: err?.message ?? String(err) },
-      { status: 500 }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "PROJECT_SETTINGS_INTERNAL_ERROR",
+      error: "Failed to update project settings",
+      requestId: getRequestId(req),
+      cause: err,
+      logContext: { projectId },
+    });
   }
 
   if (!updatedProject) {

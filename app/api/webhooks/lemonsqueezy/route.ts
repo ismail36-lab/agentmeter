@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -227,14 +228,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           .upsert(profileUpdate);
 
         if (dbError) {
-          console.error(
-            `Supabase error updating profile for [${eventName}]:`,
-            dbError.message
-          );
-          return NextResponse.json(
-            { error: "Database update failed", details: dbError.message },
-            { status: 500 }
-          );
+          return apiErrorResponse({
+            status: 500,
+            code: "BILLING_WEBHOOK_DB_ERROR",
+            error: "Database update failed",
+            requestId: getRequestId(req),
+            cause: dbError.message,
+            logContext: { eventName, targetUserId },
+          });
         }
 
         console.log(
@@ -257,14 +258,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           .eq("id", targetUserId);
 
         if (dbError) {
-          console.error(
-            `Supabase error updating profile for [${eventName}]:`,
-            dbError.message
-          );
-          return NextResponse.json(
-            { error: "Database update failed", details: dbError.message },
-            { status: 500 }
-          );
+          return apiErrorResponse({
+            status: 500,
+            code: "BILLING_WEBHOOK_DB_ERROR",
+            error: "Database update failed",
+            requestId: getRequestId(req),
+            cause: dbError.message,
+            logContext: { eventName, targetUserId },
+          });
         }
 
         console.log(

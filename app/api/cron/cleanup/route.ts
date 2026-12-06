@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -66,11 +67,14 @@ async function handleCleanup(req: NextRequest) {
       .select("id, name, user_id, owner_id, retention_days");
 
     if (projectsErr) {
-      console.error("[cron-cleanup] Failed to fetch projects:", projectsErr.message);
-      return NextResponse.json(
-        { error: "Failed to fetch projects for cleanup", details: projectsErr.message },
-        { status: 500, headers: NO_CACHE_HEADERS }
-      );
+      return apiErrorResponse({
+        status: 500,
+        code: "CLEANUP_PROJECTS_FETCH_FAILED",
+        error: "Failed to fetch projects for cleanup",
+        requestId: getRequestId(req),
+        headers: NO_CACHE_HEADERS,
+        cause: projectsErr.message,
+      });
     }
 
     const projectsList: ProjectRetentionItem[] = (projects as ProjectRetentionItem[]) || [];
@@ -196,10 +200,13 @@ async function handleCleanup(req: NextRequest) {
       { headers: NO_CACHE_HEADERS }
     );
   } catch (error: any) {
-    console.error("[cron-cleanup] Unexpected error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: error.message || String(error) },
-      { status: 500, headers: NO_CACHE_HEADERS }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "CLEANUP_INTERNAL_ERROR",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: NO_CACHE_HEADERS,
+      cause: error,
+    });
   }
 }

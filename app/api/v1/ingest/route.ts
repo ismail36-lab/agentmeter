@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { POST as telemetryPOST } from "@/app/api/v1/telemetry/route";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -46,10 +47,13 @@ export async function POST(req: NextRequest) {
       }
     );
   } catch (error: any) {
-    console.error("[ingest-wrapper] Error delegating to canonical telemetry route:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: error.message || String(error) },
-      { status: 500, headers: getCorsHeaders() }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "INGEST_DELEGATION_FAILED",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: getCorsHeaders(),
+      cause: error,
+    });
   }
 }

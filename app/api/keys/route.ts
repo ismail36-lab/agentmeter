@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { authorizeRole } from "@/lib/rbac";
+import { apiErrorResponse, getRequestId, isDebugAuthEnabled, logger } from "@/lib/logger";
 import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -104,10 +105,14 @@ export async function POST(req: NextRequest) {
   const display_suffix = fullKey.slice(-4);
   const createdAt = new Date().toISOString();
 
-  if (process.env.DEBUG_AUTH === "true") {
-    console.log("[key-gen] Generating new API key for user:", user.id);
-    console.log("[key-gen] API key generated:", `${display_prefix}...${display_suffix}`);
-    console.log("[key-gen] Computed SHA-256 hash (key_hash):", key_hash);
+  const requestId = getRequestId(req);
+
+  if (isDebugAuthEnabled()) {
+    logger.debug("[key-gen] Generating new API key", {
+      requestId,
+      userId: user.id,
+      prefix: `${display_prefix}...${display_suffix}`,
+    });
   }
 
   const insertPayload = {
@@ -128,8 +133,14 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) {
-    console.error("api_keys POST error:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse({
+      status: 500,
+      code: "KEY_CREATE_FAILED",
+      error: "Failed to create API key",
+      requestId,
+      cause: error.message,
+      logContext: { userId: user.id },
+    });
   }
 
   // Return fullKey ONLY ONCE in creation response payload

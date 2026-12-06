@@ -469,7 +469,7 @@ process.once("beforeExit", async () => {
             </div>
             <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-xs">
               <div className="font-bold font-mono text-sky-400 mb-1">flushWithWaitUntil()</div>
-              <p className="text-[11px] text-zinc-400">Wraps <code className="text-zinc-200">meter.flush()</code> in Vercel's waitUntil to guarantee delivery post-response.</p>
+              <p className="text-[11px] text-zinc-400">Wraps <code className="text-zinc-200">meter.flush()</code> in Vercel&apos;s waitUntil to guarantee delivery post-response.</p>
             </div>
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs">
               <div className="font-bold font-mono text-amber-400 mb-1">Silent Failures</div>

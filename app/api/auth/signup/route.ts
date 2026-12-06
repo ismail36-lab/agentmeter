@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { render } from "react-email";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { WelcomeEmail } from "@/emails/WelcomeEmail";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -170,10 +171,13 @@ export async function POST(req: NextRequest): Promise<NextResponse<SignupRespons
       { status: 200, headers: getCorsHeaders() }
     );
   } catch (err: any) {
-    console.error("[signup-api] Unexpected signup API error:", err);
-    return NextResponse.json(
-      { success: false, error: "Internal Server Error", details: err?.message || String(err) },
-      { status: 500, headers: getCorsHeaders() }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "SIGNUP_FAILED",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: getCorsHeaders(),
+      cause: err,
+    });
   }
 }

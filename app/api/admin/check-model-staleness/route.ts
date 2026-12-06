@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { render } from "react-email";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { StaleModelAlertEmail } from "@/emails/StaleModelAlertEmail";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -43,11 +44,14 @@ async function handleCheckModelStaleness(req: NextRequest) {
       .or(`last_verified_at.lt.${thirtyDaysAgo},last_verified_at.is.null`);
 
     if (dbError) {
-      console.error("[check-model-staleness] Database query error:", dbError.message);
-      return NextResponse.json(
-        { error: "Database error", details: dbError.message },
-        { status: 500, headers: getCorsHeaders() }
-      );
+      return apiErrorResponse({
+        status: 500,
+        code: "STALENESS_QUERY_FAILED",
+        error: "Database error",
+        requestId: getRequestId(req),
+        headers: getCorsHeaders(),
+        cause: dbError.message,
+      });
     }
 
     const staleModels = rawData || [];
@@ -149,11 +153,14 @@ async function handleCheckModelStaleness(req: NextRequest) {
       { status: 200, headers: getCorsHeaders() }
     );
   } catch (err: any) {
-    console.error("[check-model-staleness] Unexpected error:", err);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: err?.message || String(err) },
-      { status: 500, headers: getCorsHeaders() }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "STALENESS_INTERNAL_ERROR",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: getCorsHeaders(),
+      cause: err,
+    });
   }
 }
 

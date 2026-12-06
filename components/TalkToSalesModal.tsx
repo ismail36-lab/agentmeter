@@ -248,7 +248,7 @@ export function TalkToSalesModal({ isOpen, onClose, context }: TalkToSalesModalP
                   {context
                     ? `Interested in ${context}? `
                     : ""}
-                  We'll follow up within 1 business day.
+                  We&apos;ll follow up within 1 business day.
                 </p>
               </div>
             </div>

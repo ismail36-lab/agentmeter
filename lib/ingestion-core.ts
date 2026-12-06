@@ -8,6 +8,7 @@ import { getCacheReadMultiplier } from "@/lib/pricing";
 import { dispatchWebhookAlert } from "@/lib/webhooks";
 import { sendBudgetAlert } from "@/lib/budget-alerts";
 import { sendAnomalyAlert } from "@/lib/anomaly-alerts";
+import { apiErrorResponse, getRequestId, logger } from "@/lib/logger";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -709,9 +710,7 @@ export async function insertUsageLogWithIdempotency(params: {
   });
 
   return {
-    errorMessage: logError
-      ? `Database write failed: ${logError.message}`
-      : "Database write failed: persisted row ID was not returned",
+    errorMessage: "Database write failed",
   };
 }
 
@@ -756,6 +755,7 @@ export async function ingestSingleEvent(
 ): Promise<NextResponse> {
   const corsHeaders = getIngestionCorsHeaders();
   const logPrefix = options.logPrefix ?? "telemetry-ingest";
+  const requestId = getRequestId(req);
 
   try {
     // 1. Authenticate caller (API key or session/JWT fallback)
@@ -773,10 +773,10 @@ export async function ingestSingleEvent(
     );
 
     if (!apiKeyRecord || !userId) {
-      console.log(`[${logPrefix}] Authentication FAILED: Invalid API Key and no active user session found`);
+      logger.info(`[${logPrefix}] Authentication failed`, { requestId });
       return NextResponse.json(
         { error: "Secret key missing or invalid, and no active user session found" },
-        { status: 401, headers: corsHeaders }
+        { status: 401, headers: { ...corsHeaders, "x-request-id": requestId } }
       );
     }
 
@@ -944,10 +944,15 @@ export async function ingestSingleEvent(
     });
 
     if (insertResult.errorMessage || !insertResult.row?.id) {
-      return NextResponse.json(
-        { error: insertResult.errorMessage ?? "Database write failed" },
-        { status: 500, headers: corsHeaders }
-      );
+      return apiErrorResponse({
+        status: 500,
+        code: "TELEMETRY_PERSIST_FAILED",
+        error: "Database write failed",
+        requestId,
+        headers: corsHeaders,
+        cause: insertResult.errorMessage,
+        logContext: { logPrefix, userId, model: modelKey },
+      });
     }
 
     if (insertResult.replay) {
@@ -984,10 +989,14 @@ export async function ingestSingleEvent(
       { status: 200, headers: corsHeaders }
     );
   } catch (error: any) {
-    console.error(`[${logPrefix}] Unhandled ingestion error:`, error);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: error.message || String(error) },
-      { status: 500, headers: corsHeaders }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "INTERNAL_ERROR",
+      error: "Internal Server Error",
+      requestId,
+      headers: corsHeaders,
+      cause: error,
+      logContext: { logPrefix },
+    });
   }
 }

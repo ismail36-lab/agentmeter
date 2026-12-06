@@ -10,7 +10,7 @@ import {
   Section,
   Text,
   Link,
-} from "@react-email/components";
+} from "react-email";
 
 export interface EnterpriseLeadEmailProps {
   leadName: string;

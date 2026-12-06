@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -110,11 +111,14 @@ export async function GET(req: NextRequest) {
         .range(logsFrom, logsFrom + PAGE_SIZE - 1);
 
       if (logsError) {
-        console.error("[session-rollups] usage_logs query error:", logsError.message);
-        return NextResponse.json(
-          { error: "Failed to load session rollups", details: logsError.message },
-          { status: 500, headers: NO_CACHE_HEADERS }
-        );
+        return apiErrorResponse({
+          status: 500,
+          code: "SESSION_ROLLUPS_QUERY_FAILED",
+          error: "Failed to load session rollups",
+          requestId: getRequestId(req),
+          headers: NO_CACHE_HEADERS,
+          cause: logsError.message,
+        });
       }
 
       if (!logsPage || logsPage.length === 0) break;
@@ -218,11 +222,14 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, sessions }, { headers: NO_CACHE_HEADERS });
   } catch (error: any) {
-    console.error("Session rollups API Error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: error.message || String(error) },
-      { status: 500, headers: NO_CACHE_HEADERS }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "SESSION_ROLLUPS_INTERNAL_ERROR",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: NO_CACHE_HEADERS,
+      cause: error,
+    });
   }
 }
 

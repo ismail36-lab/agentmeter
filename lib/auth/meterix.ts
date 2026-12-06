@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isDebugAuthEnabled, logger } from "@/lib/logger";
 
 export interface AuthenticatedApiKey {
   id: string;
@@ -28,17 +29,20 @@ export interface VerifyApiKeyResult {
  */
 export async function verifyApiKey(rawKey: string): Promise<VerifyApiKeyResult> {
   const cleanKey = (rawKey || "").replace(/^["']|["']$/g, "").trim();
+  const debugAuth = isDebugAuthEnabled();
 
   if (!cleanKey) {
-    if (process.env.DEBUG_AUTH === "true") {
-      console.log("[telemetry-auth] Verification failed: Missing API Key in request headers");
+    if (debugAuth) {
+      logger.debug("[telemetry-auth] Missing API Key in request headers");
     }
     return { success: false, error: "Unauthorized: Missing API Key" };
   }
 
   if (cleanKey.includes("...")) {
-    if (process.env.DEBUG_AUTH === "true") {
-      console.log("[telemetry-auth] Verification failed: Truncated masked placeholder received:", cleanKey);
+    if (debugAuth) {
+      logger.debug("[telemetry-auth] Truncated masked placeholder received", {
+        prefix: cleanKey.slice(0, 12),
+      });
     }
     return {
       success: false,
@@ -50,13 +54,10 @@ export async function verifyApiKey(rawKey: string): Promise<VerifyApiKeyResult> 
   const computedHash = crypto.createHash("sha256").update(cleanKey).digest("hex");
   const prefix = cleanKey.slice(0, 12);
 
-  // Debug log statements for local debugging
-  if (process.env.DEBUG_AUTH === "true") {
-    console.log(`[telemetry-auth] Incoming raw key prefix: ${prefix}...`);
-    console.log(`[telemetry-auth] Calculated SHA-256 hash: ${computedHash}`);
+  if (debugAuth) {
+    logger.debug("[telemetry-auth] Verifying API key", { prefix });
   }
 
-  // Database lookup: SELECT * FROM api_keys WHERE key_hash = <computed_hash> AND is_active = true
   const { data, error } = await supabaseAdmin
     .from("api_keys")
     .select("*")
@@ -65,19 +66,19 @@ export async function verifyApiKey(rawKey: string): Promise<VerifyApiKeyResult> 
     .maybeSingle();
 
   if (error) {
-    console.warn(`[telemetry-auth] DB lookup query error: ${error.message}`);
+    logger.warn("[telemetry-auth] DB lookup query error", { error: error.message });
     return { success: false, error: "Unauthorized: Key validation database error" };
   }
 
   if (!data) {
-    if (process.env.DEBUG_AUTH === "true") {
-      console.log(`[telemetry-auth] Match result: NOT FOUND in DB (key_hash: ${computedHash})`);
+    if (debugAuth) {
+      logger.debug("[telemetry-auth] Key not found in DB", { prefix });
     }
     return { success: false, error: "Unauthorized: Invalid API Key" };
   }
 
-  if (process.env.DEBUG_AUTH === "true") {
-    console.log(`[telemetry-auth] Match result: SUCCESSFUL MATCH FOUND for key ID ${data.id} (user: ${data.user_id})`);
+  if (debugAuth) {
+    logger.debug("[telemetry-auth] Key verified", { keyId: data.id, userId: data.user_id });
   }
 
   return {
@@ -86,4 +87,3 @@ export async function verifyApiKey(rawKey: string): Promise<VerifyApiKeyResult> 
     userId: data.user_id ?? null,
   };
 }
-

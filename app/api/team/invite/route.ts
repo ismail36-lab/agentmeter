@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/utils/supabase/server";
 import { authorizeRole, Role } from "@/lib/rbac";
 import { TeamInviteEmail } from "@/emails/TeamInviteEmail";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -179,14 +180,15 @@ export async function POST(req: NextRequest): Promise<NextResponse<InviteRespons
     }
 
     if (!invitationId) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Failed to persist team invitation",
-          details: persistenceError ?? "Unknown database error",
-        },
-        { status: 500, headers: getCorsHeaders() }
-      );
+      return apiErrorResponse({
+        status: 500,
+        code: "TEAM_INVITE_PERSIST_FAILED",
+        error: "Failed to persist team invitation",
+        requestId: getRequestId(req),
+        headers: getCorsHeaders(),
+        cause: persistenceError,
+        logContext: { projectId: targetProjectId },
+      });
     }
 
     // 5. Construct invite URL
@@ -261,10 +263,13 @@ export async function POST(req: NextRequest): Promise<NextResponse<InviteRespons
       { status: 201, headers: getCorsHeaders() }
     );
   } catch (err: any) {
-    console.error("[team-invite] Unexpected error in team invitation route:", err);
-    return NextResponse.json(
-      { success: false, error: "Internal Server Error", details: err?.message || String(err) },
-      { status: 500, headers: getCorsHeaders() }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "TEAM_INVITE_FAILED",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: getCorsHeaders(),
+      cause: err,
+    });
   }
 }

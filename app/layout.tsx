@@ -3,8 +3,36 @@ import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
-  title: "Meterix - LLM Telemetry & Cost Analytics",
-  description: "Real-time usage tracking, token monitoring, and cost calculation for OpenAI and Anthropic models.",
+  metadataBase: new URL("https://meterix.dev"),
+  title: {
+    default: "Meterix - LLM Telemetry & Cost Analytics",
+    template: "%s | Meterix",
+  },
+  description:
+    "Real-time LLM usage metering, token monitoring, prompt caching analytics, and budget guardrails for OpenAI, Anthropic, and Gemini.",
+  alternates: {
+    canonical: "/",
+  },
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "https://meterix.dev",
+    siteName: "Meterix",
+    title: "Meterix - LLM Telemetry & Cost Analytics",
+    description:
+      "Real-time LLM usage metering, token monitoring, prompt caching analytics, and budget guardrails for AI agents.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Meterix - LLM Telemetry & Cost Analytics",
+    description:
+      "Real-time LLM usage metering, token monitoring, and budget guardrails for AI agents.",
+  },
 };
 
 export default function RootLayout({

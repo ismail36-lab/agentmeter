@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimitAsync } from "@/lib/rate-limiter";
 import { checkMonthlyQuota } from "@/lib/quota";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 import {
   getIngestionCorsHeaders,
   resolveIngestionAuth,
@@ -297,10 +298,13 @@ export async function POST(req: NextRequest) {
       { status: 200, headers: corsHeaders }
     );
   } catch (error: any) {
-    console.error("Batch Telemetry Ingestion Error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error", details: error.message ?? String(error) },
-      { status: 500, headers: corsHeaders }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "BATCH_INGEST_FAILED",
+      error: "Internal Server Error",
+      requestId: getRequestId(req),
+      headers: corsHeaders,
+      cause: error,
+    });
   }
 }

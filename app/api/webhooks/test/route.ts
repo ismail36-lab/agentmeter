@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { formatSlackBlockKitPayload, formatDiscordEmbedPayload, isAllowedWebhookUrl } from "@/lib/webhooks";
+import { apiErrorResponse, getRequestId } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -64,17 +65,25 @@ export async function POST(req: NextRequest) {
 
     if (!res.ok) {
       const errText = await res.text();
-      return NextResponse.json(
-        { error: `Webhook endpoint returned status ${res.status}`, details: errText },
-        { status: 400, headers: NO_CACHE_HEADERS }
-      );
+      return apiErrorResponse({
+        status: 400,
+        code: "WEBHOOK_TEST_FAILED",
+        error: `Webhook endpoint returned status ${res.status}`,
+        requestId: getRequestId(req),
+        headers: NO_CACHE_HEADERS,
+        cause: errText,
+      });
     }
 
     return NextResponse.json({ success: true }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err.message || "Failed to send test webhook" },
-      { status: 500, headers: NO_CACHE_HEADERS }
-    );
+    return apiErrorResponse({
+      status: 500,
+      code: "WEBHOOK_TEST_INTERNAL_ERROR",
+      error: "Failed to send test webhook",
+      requestId: getRequestId(req),
+      headers: NO_CACHE_HEADERS,
+      cause: err,
+    });
   }
 }
