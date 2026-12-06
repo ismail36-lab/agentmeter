@@ -98,7 +98,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Secondary fallback: Query usage_logs strictly scoped to user.id (paginated)
-    let logs: any[] = [];
+    const allLogs: any[] = [];
     let logsFrom = 0;
 
     while (true) {
@@ -110,40 +110,17 @@ export async function GET(req: NextRequest) {
         .range(logsFrom, logsFrom + PAGE_SIZE - 1);
 
       if (logsError) {
-        console.warn("session-rollups usage_logs query notice:", logsError.message);
-        break;
+        console.error("[session-rollups] usage_logs query error:", logsError.message);
+        return NextResponse.json(
+          { error: "Failed to load session rollups", details: logsError.message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
       }
 
       if (!logsPage || logsPage.length === 0) break;
-      logs.push(...logsPage);
+      allLogs.push(...logsPage);
       if (logsPage.length < PAGE_SIZE) break;
       logsFrom += PAGE_SIZE;
-    }
-
-    let allLogs = logs;
-
-    // Fallback check to telemetry_logs strictly scoped to user.id if usage_logs is empty (paginated)
-    if (allLogs.length === 0) {
-      const tLogs: any[] = [];
-      let tLogsFrom = 0;
-
-      while (true) {
-        const { data: tLogsPage, error: tLogsError } = await supabaseAdmin
-          .from("telemetry_logs")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true })
-          .range(tLogsFrom, tLogsFrom + PAGE_SIZE - 1);
-
-        if (tLogsError || !tLogsPage || tLogsPage.length === 0) break;
-        tLogs.push(...tLogsPage);
-        if (tLogsPage.length < PAGE_SIZE) break;
-        tLogsFrom += PAGE_SIZE;
-      }
-
-      if (tLogs.length > 0) {
-        allLogs = tLogs;
-      }
     }
 
     const sessionMap: Record<

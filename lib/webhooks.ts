@@ -181,6 +181,7 @@ export function isAllowedWebhookUrl(url: string, type: "slack" | "discord"): boo
   try {
     parsed = new URL(url);
   } catch {
+    // Expected for malformed URL inputs; fail URL validation cleanly
     return false;
   }
 

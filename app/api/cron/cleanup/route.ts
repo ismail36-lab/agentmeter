@@ -67,6 +67,10 @@ async function handleCleanup(req: NextRequest) {
 
     if (projectsErr) {
       console.error("[cron-cleanup] Failed to fetch projects:", projectsErr.message);
+      return NextResponse.json(
+        { error: "Failed to fetch projects for cleanup", details: projectsErr.message },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
     }
 
     const projectsList: ProjectRetentionItem[] = (projects as ProjectRetentionItem[]) || [];
@@ -74,7 +78,7 @@ async function handleCleanup(req: NextRequest) {
     let totalDeleted = 0;
     const projectStats: {
       project_id: string;
-      name: string;
+      name: string | null;
       user_id: string | null;
       retention_days: number;
       deleted: number;
@@ -133,18 +137,22 @@ async function handleCleanup(req: NextRequest) {
             .is("project_id", null)
             .lt("created_at", cutoffIso);
 
-          if (!userDelErr) {
+          if (userDelErr) {
+            console.warn(`[cron-cleanup] User ${ownerId} unlinked logs delete error:`, userDelErr.message);
+            errors.push(`project ${proj.id} user cleanup: ${userDelErr.message}`);
+          } else {
             projectDeletedCount += userLogsDeleted ?? 0;
           }
-        } catch {
-          // Ignore secondary cleanup errors
+        } catch (err: any) {
+          console.warn(`[cron-cleanup] Secondary cleanup exception for project ${proj.id}:`, err);
+          errors.push(`project ${proj.id} user cleanup: ${err?.message || String(err)}`);
         }
       }
 
       totalDeleted += projectDeletedCount;
       projectStats.push({
         project_id: proj.id,
-        name: proj.name || "Default Project",
+        name: proj.name ?? null,
         user_id: ownerId,
         retention_days: retentionDays,
         deleted: projectDeletedCount,
@@ -163,12 +171,16 @@ async function handleCleanup(req: NextRequest) {
         .is("user_id", null)
         .lt("created_at", defaultOrphanCutoff);
 
-      if (!orphanErr) {
+      if (orphanErr) {
+        console.warn("[cron-cleanup] Orphan logs delete error:", orphanErr.message);
+        errors.push(`orphan cleanup: ${orphanErr.message}`);
+      } else {
         orphanDeleted = orphanCount ?? 0;
         totalDeleted += orphanDeleted;
       }
-    } catch {
-      // Ignore orphan cleanup errors
+    } catch (err: any) {
+      console.warn("[cron-cleanup] Orphan cleanup exception:", err);
+      errors.push(`orphan cleanup: ${err?.message || String(err)}`);
     }
 
     return NextResponse.json(

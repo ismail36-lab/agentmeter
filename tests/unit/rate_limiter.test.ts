@@ -59,4 +59,38 @@ describe('Rate Limiter Unit Tests', () => {
     assert.equal(res.limit, 60);
     assert.equal(res.remaining, 59);
   });
+
+  it('disables in-memory fallback and fails closed in production without Redis', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevPhase = process.env.NEXT_PHASE;
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const prevKvUrl = process.env.KV_REST_API_URL;
+    const prevKvToken = process.env.KV_REST_API_TOKEN;
+
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      delete process.env.NEXT_PHASE;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      delete process.env.KV_REST_API_URL;
+      delete process.env.KV_REST_API_TOKEN;
+
+      const testKey = `unit_test_prod_${Date.now()}`;
+      const memRes = checkInMemoryRateLimit(testKey, 60);
+      assert.equal(memRes.allowed, false);
+      assert.equal(memRes.success, false);
+
+      const asyncRes = await checkRateLimitAsync(testKey, 'free');
+      assert.equal(asyncRes.allowed, false);
+      assert.equal(asyncRes.success, false);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevPhase !== undefined) process.env.NEXT_PHASE = prevPhase;
+      if (prevUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      if (prevToken !== undefined) process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+      if (prevKvUrl !== undefined) process.env.KV_REST_API_URL = prevKvUrl;
+      if (prevKvToken !== undefined) process.env.KV_REST_API_TOKEN = prevKvToken;
+    }
+  });
 });

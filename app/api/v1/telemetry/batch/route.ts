@@ -17,6 +17,7 @@ async function getOwnerEmail(userId: string | null): Promise<string | null> {
     const { data: userData } = await supabaseAdmin.auth.admin.getUserById(userId);
     return userData?.user?.email || null;
   } catch (e) {
+    console.warn("[batch-telemetry] Failed to resolve owner email:", { userId, error: e });
     return null;
   }
 }
@@ -75,7 +76,9 @@ async function getUserPlan(userId: string): Promise<string> {
       .eq("id", userId)
       .maybeSingle();
     if (profile?.plan) return String(profile.plan).toLowerCase();
-  } catch {/* silent */}
+  } catch (err) {
+    console.warn("[batch-telemetry] Failed to fetch user plan, defaulting to free:", { userId, err });
+  }
   return "free";
 }
 
@@ -274,8 +277,6 @@ async function processEvent(
       created_at: nowIso,
     };
 
-    let logId = "log_" + Date.now() + "_" + Math.random().toString(36).substring(2, 8);
-
     // Anomaly cost spike check for batch event
     if (roundedCost >= 1.0) {
       (async () => {
@@ -325,26 +326,48 @@ async function processEvent(
               ...(warning && { warning }),
             };
           }
-        } catch {/* silent */}
+        } catch (replayErr) {
+          console.error("[batch-telemetry] Idempotency replay lookup failed:", {
+            index,
+            idempotencyKey: keyToQuery,
+            error: replayErr,
+          });
+        }
       }
 
-      // Fallback: telemetry_logs
-      try {
-        const { data: tData } = await supabaseAdmin
-          .from("telemetry_logs")
-          .insert([{ ...logPayload, cost: roundedCost, total_tokens: pTokens + cTokens, prompt_tokens: pTokens, completion_tokens: cTokens }])
-          .select()
-          .single();
-        if (tData?.id) logId = tData.id;
-      } catch {/* silent */}
-    } else if (logData?.id) {
-      logId = logData.id;
+      console.error("[batch-telemetry] Supabase usage_logs insert failed:", {
+        index,
+        message: logError.message,
+        code: logError.code,
+        details: logError.details,
+        userId,
+        model: modelKey,
+      });
+
+      return {
+        index,
+        success: false,
+        error: `Database write failed: ${logError.message}`,
+      };
+    }
+
+    if (!logData?.id) {
+      console.error("[batch-telemetry] Supabase usage_logs insert returned no row ID:", {
+        index,
+        userId,
+        model: modelKey,
+      });
+      return {
+        index,
+        success: false,
+        error: "Database write failed: persisted row ID was not returned",
+      };
     }
 
     return {
       index,
       success: true,
-      log_id: logId,
+      log_id: logData.id,
       model: modelKey,
       calculated_cost: roundedCost,
       is_estimated: isEstimated,
@@ -448,7 +471,28 @@ export async function POST(req: NextRequest) {
 
     const processed = results.filter((r) => r.success).length;
     const failed = results.filter((r) => !r.success).length;
-    const totalBatchSpend = results.reduce((acc, r) => acc + (r.calculated_cost ?? 0), 0);
+    const totalBatchSpend = results
+      .filter((r) => r.success)
+      .reduce((acc, r) => acc + (r.calculated_cost ?? 0), 0);
+
+    if (processed === 0 && failed > 0) {
+      console.error("[batch-telemetry] All batch events failed to persist", {
+        userId,
+        total: events.length,
+        failed,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          error: "All batch events failed to persist",
+          processed,
+          failed,
+          total: events.length,
+          results,
+        },
+        { status: 500, headers: getCorsHeaders() }
+      );
+    }
 
     // 5b. Circuit Breaker Spend Check on api_keys for batch
     let budgetWarning: string | undefined;
@@ -470,7 +514,7 @@ export async function POST(req: NextRequest) {
           currentSpend: newSpend,
           budgetCap,
           userId,
-        }).catch(() => {/* silent */});
+        }).catch((err) => console.error("[batch-telemetry] Non-blocking budget_exceeded webhook error:", err));
 
         if (action === "block_new_logs" || action === "revoke_key") {
           (async () => {
@@ -538,7 +582,7 @@ export async function POST(req: NextRequest) {
             currentSpend: newSpend,
             budgetCap,
             userId,
-          }).catch(() => {/* silent */});
+          }).catch((err) => console.error("[batch-telemetry] Non-blocking budget_alert webhook error:", err));
 
           (async () => {
             const ownerEmail = await getOwnerEmail(userId);

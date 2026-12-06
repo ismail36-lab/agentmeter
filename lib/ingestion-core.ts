@@ -35,7 +35,9 @@ export async function resolveIngestionAuth(
       const supabase = createClient();
       const { data: { user: sessionUser } } = await supabase.auth.getUser();
       if (sessionUser) userId = sessionUser.id;
-    } catch (err) {}
+    } catch (err) {
+      console.warn("[ingestion-core] Notice reading session cookies:", err);
+    }
 
     if (!userId && authHeader && authHeader.startsWith("Bearer ")) {
       const token = authHeader.substring(7).trim();
@@ -87,7 +89,9 @@ export async function resolveIngestionAuth(
         .eq("id", userId)
         .maybeSingle();
       if (profile?.plan) userPlan = String(profile.plan).toLowerCase();
-    } catch (err) {}
+    } catch (err) {
+      console.warn("[ingestion-core] Could not fetch user plan, defaulting to free:", err);
+    }
   }
 
   return { userId, apiKeyRecord, userPlan };

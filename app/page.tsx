@@ -111,7 +111,8 @@ export default function Home() {
           }
         }
         window.location.href = `/api/checkout?plan=pro&billing=${billingCycle}`;
-      } catch {
+      } catch (err) {
+        console.warn("[Home] Checkout preflight failed, falling back to redirect:", err);
         window.location.href = `/api/checkout?plan=pro&billing=${billingCycle}`;
       } finally {
         setLoadingPlan(null);
@@ -128,7 +129,8 @@ export default function Home() {
       } else {
         router.push("/login");
       }
-    } catch {
+    } catch (err) {
+      console.warn("[Home] Session check failed, redirecting to /login:", err);
       router.push("/login");
     } finally {
       setLoadingPlan(null);

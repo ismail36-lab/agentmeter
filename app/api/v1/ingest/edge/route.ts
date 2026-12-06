@@ -17,6 +17,7 @@ async function getOwnerEmail(userId: string | null): Promise<string | null> {
     const { data: userData } = await supabaseAdmin.auth.admin.getUserById(userId);
     return userData?.user?.email || null;
   } catch (e) {
+    console.warn("[ingest-edge] Failed to resolve owner email:", { userId, error: e });
     return null;
   }
 }
@@ -490,7 +491,7 @@ export async function POST(req: NextRequest) {
           currentSpend: newSpend,
           budgetCap: maxBudget,
           userId,
-        }).catch(() => {/* silent */ });
+        }).catch((err) => console.error("[ingest-edge] Non-blocking budget_exceeded webhook error:", err));
 
         if (budgetAction === "block_new_logs" || budgetAction === "revoke_key") {
           (async () => {
@@ -557,7 +558,7 @@ export async function POST(req: NextRequest) {
             currentSpend: newSpend,
             budgetCap: maxBudget,
             userId,
-          }).catch(() => {/* silent */ });
+          }).catch((err) => console.error("[ingest-edge] Non-blocking budget_alert webhook error:", err));
 
           (async () => {
             const ownerEmail = await getOwnerEmail(userId);
@@ -685,18 +686,33 @@ export async function POST(req: NextRequest) {
             { status: 200, headers: getCorsHeaders() }
           );
         }
-      } catch (e) {}
+      } catch (e) {
+        console.error("[ingest-edge] Idempotency replay lookup failed:", {
+          idempotencyKey: keyToQuery,
+          error: e,
+        });
+      }
     }
 
-    if (logError) {
-      console.error("[ingest-edge] Supabase insert error:", logError.message, logError.details);
+    if (logError || !logData?.id) {
+      console.error("[ingest-edge] Supabase insert error:", {
+        message: logError?.message ?? "No row ID returned after insert",
+        code: logError?.code,
+        details: logError?.details,
+        userId,
+        model: modelKey,
+      });
       return NextResponse.json(
-        { error: `Database write failed: ${logError.message}` },
+        {
+          error: logError
+            ? `Database write failed: ${logError.message}`
+            : "Database write failed: persisted row ID was not returned",
+        },
         { status: 500, headers: getCorsHeaders() }
       );
     }
 
-    const logId = logData?.id || "log_" + Date.now();
+    const logId = logData.id;
 
     // ── 11. Return response ──────────────────────────────────────────────────
     return NextResponse.json(

@@ -7,9 +7,6 @@ import { isAllowedWebhookUrl } from "@/lib/webhooks";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-// In-memory fallback cache for webhooks if table is empty/missing
-const memoryWebhooks: Record<string, any[]> = {};
-
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
   "CDN-Cache-Control": "no-store",
@@ -19,7 +16,7 @@ const NO_CACHE_HEADERS = {
 // ----------------------------------------------------------------------
 // 1. GET HANDLER
 // ----------------------------------------------------------------------
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const supabase = createClient();
   const {
     data: { user },
@@ -37,14 +34,17 @@ export async function GET(req: NextRequest) {
       .eq("user_id", user.id);
 
     if (error) {
-      console.warn("webhook_configs fetch notice:", error.message);
-      const fallback = memoryWebhooks[user.id] || [];
-      return NextResponse.json({ data: fallback }, { headers: NO_CACHE_HEADERS });
+      console.error("[webhooks/config] Failed to fetch webhook configs:", error.message);
+      return NextResponse.json(
+        { error: "Failed to load webhook configurations" },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
     }
 
     return NextResponse.json({ data: data || [] }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500, headers: NO_CACHE_HEADERS });
+    console.error("[webhooks/config] Unexpected error fetching webhook configs:", err);
+    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -94,8 +94,8 @@ export async function POST(req: NextRequest) {
       .select()
       .single();
 
-    if (error) {
-      console.error("[webhooks/config] Create error:", error.message);
+    if (error || !data) {
+      console.error("[webhooks/config] Create error:", error?.message || "No row returned");
       return NextResponse.json({ error: "Failed to create webhook" }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
@@ -129,38 +129,26 @@ export async function DELETE(req: NextRequest) {
     }
 
     // IDOR Fix: eq("user_id", user.id)
-    let deletedRow: { id: string } | null = null;
-    try {
-      const { data, error } = await supabaseAdmin
-        .from("webhook_configs")
-        .delete()
-        .eq("id", id)
-        .eq("user_id", user.id)
-        .select("id")
-        .maybeSingle();
+    const { data: deletedRow, error } = await supabaseAdmin
+      .from("webhook_configs")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select("id")
+      .maybeSingle();
 
-      if (error) {
-        console.warn("webhook_configs delete notice:", error.message);
-      } else {
-        deletedRow = data;
-      }
-    } catch (err) {
-      console.warn("webhook_configs delete exception:", err);
+    if (error) {
+      console.error("[webhooks/config] Delete error:", error.message);
+      return NextResponse.json({ error: "Failed to delete webhook" }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
-    let deletedFromMemory = false;
-    if (memoryWebhooks[user.id]) {
-      const before = memoryWebhooks[user.id].length;
-      memoryWebhooks[user.id] = memoryWebhooks[user.id].filter((w) => w.id !== id);
-      deletedFromMemory = memoryWebhooks[user.id].length < before;
-    }
-
-    if (!deletedRow && !deletedFromMemory) {
+    if (!deletedRow) {
       return NextResponse.json({ error: "Webhook not found or access denied" }, { status: 404, headers: NO_CACHE_HEADERS });
     }
 
     return NextResponse.json({ success: true, deleted: id }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500, headers: NO_CACHE_HEADERS });
+    console.error("[webhooks/config] Unexpected error during deletion:", err);
+    return NextResponse.json({ error: err.message || "Internal server error" }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

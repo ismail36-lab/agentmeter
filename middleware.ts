@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getRequiredEnv } from "@/lib/env";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Edge-compatible, self-contained rate limiter
@@ -119,8 +120,8 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── Supabase Session Refresh ──────────────────────────────────────────────
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder_anon_key";
+  const supabaseUrl = getRequiredEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const supabaseAnonKey = getRequiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 
   let supabaseResponse = NextResponse.next({ request });
 

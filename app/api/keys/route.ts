@@ -71,7 +71,10 @@ export async function POST(req: NextRequest) {
     if (body?.name) name = String(body.name).slice(0, 80);
     if (body?.environment === "test" || body?.is_test === true) env = "test";
     if (body?.project_id) projectId = String(body.project_id);
-  } catch {}
+  } catch (err) {
+    // Intentionally ignore empty/non-JSON POST body; defaults to name="Default Key", env="live".
+    console.warn("[keys] Optional JSON body parse skipped:", err);
+  }
 
   // If a projectId is provided, enforce that the caller is at least an admin.
   if (projectId) {

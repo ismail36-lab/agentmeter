@@ -65,21 +65,26 @@ export async function GET(
       .maybeSingle();
 
     if (error) {
-      console.warn("[project settings GET] DB read warning:", error.message);
+      console.error("[project settings GET] DB read error:", error.message);
+      return NextResponse.json(
+        { error: "Failed to load project settings" },
+        { status: 500 }
+      );
     }
     projectData = data;
   } catch (err) {
-    console.warn("[project settings GET] DB exception:", err);
+    console.error("[project settings GET] DB exception:", err);
+    return NextResponse.json(
+      { error: "Failed to load project settings" },
+      { status: 500 }
+    );
   }
 
-  // Fall back to a default project record if not found in database yet
   if (!projectData) {
-    projectData = {
-      id: projectId,
-      name: "Default Project",
-      retention_days: userPlan === "free" ? 7 : 30,
-      created_at: new Date().toISOString(),
-    };
+    return NextResponse.json(
+      { error: "Project not found" },
+      { status: 404 }
+    );
   }
 
   return NextResponse.json({
@@ -200,20 +205,27 @@ export async function PATCH(
       .maybeSingle();
 
     if (updateError) {
-      console.warn("[project settings PATCH] DB update error:", updateError.message);
-    } else {
-      updatedProject = data;
+      console.error("[project settings PATCH] DB update error:", updateError.message);
+      return NextResponse.json(
+        { error: "Failed to update project settings", details: updateError.message },
+        { status: 500 }
+      );
     }
-  } catch (err) {
-    console.warn("[project settings PATCH] DB exception:", err);
+    updatedProject = data;
+  } catch (err: any) {
+    console.error("[project settings PATCH] DB exception:", err);
+    return NextResponse.json(
+      { error: "Failed to update project settings", details: err?.message ?? String(err) },
+      { status: 500 }
+    );
   }
 
   if (!updatedProject) {
-    updatedProject = {
-      id: projectId,
-      retention_days: patch.retention_days ?? 7,
-      updated_at: patch.updated_at,
-    };
+    console.error("[project settings PATCH] DB upsert returned no project row", { projectId });
+    return NextResponse.json(
+      { error: "Project not found or could not be updated" },
+      { status: 404 }
+    );
   }
 
   return NextResponse.json({

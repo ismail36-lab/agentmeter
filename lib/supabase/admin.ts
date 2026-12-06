@@ -5,13 +5,7 @@ import "server-only";
 
 import { createClient as createSupabaseClient, SupabaseClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
-
-const supabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co";
-const supabaseAnonKey =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder_anon_key";
-const supabaseServiceRoleKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || "placeholder_service_key";
+import { getRequiredEnv, validateEnv } from "@/lib/env";
 
 // Global singleton cache (server/edge context)
 declare global {
@@ -25,9 +19,13 @@ declare global {
  */
 export function getSupabaseAdminClient(): SupabaseClient {
   if (!globalThis.__supabaseAdminClient) {
+    validateEnv();
+    const supabaseUrl = getRequiredEnv("NEXT_PUBLIC_SUPABASE_URL");
+    const supabaseServiceRoleKey = getRequiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+
     globalThis.__supabaseAdminClient = createSupabaseClient(
       supabaseUrl,
-      supabaseServiceRoleKey || supabaseAnonKey,
+      supabaseServiceRoleKey,
       {
         auth: {
           persistSession: false,
@@ -39,8 +37,17 @@ export function getSupabaseAdminClient(): SupabaseClient {
   return globalThis.__supabaseAdminClient;
 }
 
-/** Exported singleton for direct import usage: `import { supabaseAdmin } from "@/lib/supabase"` */
-export const supabaseAdmin = getSupabaseAdminClient();
+/**
+ * Lazily initialized singleton proxy so importing this module during build
+ * does not execute client construction before runtime env vars are checked.
+ */
+export const supabaseAdmin: SupabaseClient = new Proxy({} as SupabaseClient, {
+  get(_target, prop, receiver) {
+    const client = getSupabaseAdminClient();
+    const value = Reflect.get(client, prop, receiver);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 
 /**
  * Extract authenticated user from a NextRequest (Authorization header or Supabase session cookies).
@@ -89,7 +96,9 @@ export async function getUserFromRequest(
           if (data?.user) {
             return { id: data.user.id, email: data.user.email ?? "" };
           }
-        } catch {}
+        } catch (tokenErr) {
+          console.warn("[supabase/admin] Error validating cookie access_token:", tokenErr);
+        }
       }
 
       if (session?.user?.id) {
@@ -115,7 +124,9 @@ export async function getUserFromRequest(
         if (session?.user?.id) {
           return { id: session.user.id, email: session.user.email ?? "" };
         }
-      } catch {}
+      } catch (cookieErr) {
+        console.warn("[supabase/admin] Error parsing raw Cookie header:", cookieErr);
+      }
     }
   }
 

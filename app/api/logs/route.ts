@@ -39,10 +39,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    let logs: any[] = [];
-    let queryError: any = null;
-
-    // 1. Primary lookup: usage_logs table ordered by created_at DESC
+    // Primary lookup: usage_logs table ordered by created_at DESC
     const { data: uLogs, error: uErr } = await supabaseAdmin
       .from("usage_logs")
       .select("*")
@@ -50,27 +47,12 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false })
       .limit(100);
 
-    if (!uErr && uLogs && uLogs.length > 0) {
-      logs = uLogs;
-    } else {
-      if (uErr) queryError = uErr;
-      // 2. Secondary fallback: telemetry_logs table
-      const { data: tLogs, error: tErr } = await supabaseAdmin
-        .from("telemetry_logs")
-        .select("*")
-        .or(`user_id.eq.${user.id},user_id.is.null`)
-        .order("created_at", { ascending: false })
-        .limit(100);
-
-      if (tLogs && tLogs.length > 0) {
-        logs = tLogs;
-        queryError = null;
-      }
+    if (uErr) {
+      console.error("[logs] Failed to query usage_logs:", uErr.message);
+      return NextResponse.json({ error: uErr.message }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
-    if (queryError && logs.length === 0) {
-      return NextResponse.json({ error: queryError.message }, { status: 500, headers: NO_CACHE_HEADERS });
-    }
+    const logs: any[] = uLogs || [];
 
     // Standardize log fields: created_at, model, prompt_tokens, completion_tokens, total_tokens, cost, is_estimated
     const mappedLogs = logs.map((log) => {

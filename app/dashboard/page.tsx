@@ -283,7 +283,8 @@ export default function Dashboard() {
         }
       }
       window.location.href = "/api/checkout?plan=pro";
-    } catch {
+    } catch (err) {
+      console.warn("Checkout preflight fetch failed, falling back to redirect:", err);
       window.location.href = "/api/checkout?plan=pro";
     } finally {
       setIsSwitchingPlan(false);
@@ -430,25 +431,15 @@ export default function Dashboard() {
 
       // 2. Direct Supabase client query fallback for usage_logs ordered by created_at DESC
       const activeUid = uid ?? userId;
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from("usage_logs")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(100);
 
-      if (error || !data || data.length === 0) {
-        const tRes = await supabase
-          .from("telemetry_logs")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(100);
-        if (!tRes.error && tRes.data) {
-          data = tRes.data;
-          error = null;
-        }
-      }
-
-      if (!error && data) {
+      if (error) {
+        console.error("Failed to fetch usage_logs:", error.message);
+      } else if (data) {
         const filtered = activeUid
           ? data.filter((l: any) => !l.user_id || l.user_id === activeUid)
           : data;
@@ -522,14 +513,14 @@ export default function Dashboard() {
         (payload: any) => {
           console.log("[realtime] Live INSERT event received on usage_logs:", payload.new);
           const newRow = payload.new;
-          if (newRow) {
+          if (newRow?.id) {
             const pTokens = Number(newRow.prompt_tokens ?? newRow.input_tokens ?? 0);
             const cTokens = Number(newRow.completion_tokens ?? newRow.output_tokens ?? 0);
             const tTokens = Number(newRow.total_tokens ?? (pTokens + cTokens));
             const costVal = Number(newRow.total_cost_usd ?? newRow.cost ?? 0);
 
             const realtimeLogItem: UsageLog = {
-              id: newRow.id || "log_" + Date.now(),
+              id: newRow.id,
               created_at: newRow.created_at || newRow.timestamp || new Date().toISOString(),
               model: newRow.model || "gpt-4o",
               prompt_tokens: pTokens,
@@ -664,7 +655,7 @@ export default function Dashboard() {
     const memSecret = inMemorySecrets[keyId] || selectedKeyObj?.fullKey;
     const secret = memSecret || "<YOUR_SECRET_KEY>";
     const origin =
-      typeof window !== "undefined" ? window.location.origin : "https://your-domain.com";
+      typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL ?? "");
     const bodyObj = {
       model: testModel,
       prompt_tokens: testPromptTokens,
@@ -733,10 +724,10 @@ export default function Dashboard() {
       console.log("[tester-ui] Telemetry ingestion response:", data);
       setTestResult(data);
 
-      if (res.ok && (data.success || data.log_id)) {
-        // Optimistically prepend the payload + generated log_id directly to the active log table's local state so it appears instantly
+      if (res.ok && data.success && data.log_id) {
+        // Prepend the persisted row using the server-returned log_id
         const optimisticLogItem: UsageLog = {
-          id: data.log_id || "log_" + Date.now(),
+          id: data.log_id,
           created_at: data.timestamp || new Date().toISOString(),
           model: data.model || testModel,
           prompt_tokens: Number(data.prompt_tokens ?? testPromptTokens),

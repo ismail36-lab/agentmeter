@@ -189,9 +189,10 @@ export async function POST(req: NextRequest) {
     created_at: new Date().toISOString(),
   };
 
-  let leadId = `lead_${Date.now()}`;
+  let leadId: string | null = null;
+  let dbFailureReason: string | null = null;
 
-  // 1. Insert into enterprise_leads table (with fallback to leads table)
+  // 1. Insert into enterprise_leads table (with fallback to leads table if enterprise_leads fails)
   try {
     const { data: entData, error: entErr } = await supabaseAdmin
       .from("enterprise_leads")
@@ -202,6 +203,9 @@ export async function POST(req: NextRequest) {
     if (!entErr && entData?.id) {
       leadId = entData.id;
     } else {
+      if (entErr) {
+        console.warn("[leads] enterprise_leads insert failed, attempting fallback to leads table:", entErr.message);
+      }
       const { data: fallbackData, error: fallbackErr } = await supabaseAdmin
         .from("leads")
         .insert([leadRecord])
@@ -210,10 +214,28 @@ export async function POST(req: NextRequest) {
 
       if (!fallbackErr && fallbackData?.id) {
         leadId = fallbackData.id;
+      } else {
+        dbFailureReason = fallbackErr?.message || entErr?.message || "No row ID returned after lead insert";
       }
     }
   } catch (dbErr: any) {
-    console.warn("[leads] DB insertion notice:", dbErr?.message || dbErr);
+    dbFailureReason = dbErr?.message || String(dbErr);
+    console.error("[leads] DB insertion exception:", dbErr);
+  }
+
+  if (!leadId) {
+    console.error("[leads] Failed to persist enterprise lead", {
+      reason: dbFailureReason,
+      email,
+      company,
+    });
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Failed to save your request. Please try again later.",
+      },
+      { status: 500, headers: getCorsHeaders() }
+    );
   }
 
   // 2. Trigger dual Resend email notifications (React Email templates)

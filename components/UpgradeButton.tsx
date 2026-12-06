@@ -64,8 +64,9 @@ export const UpgradeButton: React.FC<UpgradeButtonProps> = ({
               return;
             }
           }
-        } catch {
+        } catch (err) {
           // Fallback to server route GET redirect if fetch fails
+          console.warn("[UpgradeButton] Checkout POST failed, falling back to GET redirect:", err);
         }
         // Fallback endpoint
         baseCheckoutUrl = "/api/checkout?plan=pro";

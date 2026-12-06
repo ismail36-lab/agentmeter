@@ -143,7 +143,8 @@ export async function POST(req: NextRequest): Promise<NextResponse<InviteRespons
     const token = `inv_${crypto.randomBytes(24).toString("hex")}`;
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days
 
-    let invitationId = `rec_${Date.now()}`;
+    let invitationId: string | null = null;
+    let persistenceError: string | null = null;
 
     // Save invitation to team_invitations table
     try {
@@ -161,16 +162,31 @@ export async function POST(req: NextRequest): Promise<NextResponse<InviteRespons
       const { data: dbData, error: dbError } = await supabaseAdmin
         .from("team_invitations")
         .insert([invitePayload])
-        .select()
+        .select("id")
         .maybeSingle();
 
       if (dbError) {
-        console.warn("[team-invite] team_invitations insert notice:", dbError.message);
+        persistenceError = dbError.message;
+        console.error("[team-invite] team_invitations insert error:", dbError.message);
       } else if (dbData?.id) {
         invitationId = dbData.id;
+      } else {
+        persistenceError = "Database insert returned no invitation ID";
       }
     } catch (dbErr: any) {
-      console.warn("[team-invite] team_invitations exception:", dbErr?.message || dbErr);
+      persistenceError = dbErr?.message || String(dbErr);
+      console.error("[team-invite] team_invitations exception:", dbErr);
+    }
+
+    if (!invitationId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Failed to persist team invitation",
+          details: persistenceError ?? "Unknown database error",
+        },
+        { status: 500, headers: getCorsHeaders() }
+      );
     }
 
     // 5. Construct invite URL

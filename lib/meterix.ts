@@ -117,7 +117,8 @@ export class MeterixClient {
     // Start background flush interval (only in non-edge runtimes)
     if (typeof setInterval !== "undefined") {
       this.#flushTimer = setInterval(() => {
-        this.#flushBuffer().catch(() => {/* silent */});
+        // Intentionally ignored: fire-and-forget SDK timer must not emit unhandled rejections
+        this.#flushBuffer().catch(() => {});
       }, intervalMs);
 
       // Prevent the interval from keeping Node.js alive
@@ -129,7 +130,8 @@ export class MeterixClient {
     // Register graceful shutdown handlers for Node.js environments
     if ((options.registerShutdownHandlers ?? true) && typeof process !== "undefined") {
       const onShutdown = () => {
-        this.#flushBuffer().catch(() => {/* silent */});
+        // Intentionally ignored: best-effort shutdown flush must not crash exiting process
+        this.#flushBuffer().catch(() => {});
       };
       process.once("beforeExit", onShutdown);
       process.once("SIGTERM", onShutdown);
@@ -153,7 +155,8 @@ export class MeterixClient {
 
     // Force flush if buffer is full
     if (this.#buffer.length >= this.#maxBufferSize) {
-      this.#flushBuffer().catch(() => {/* silent */});
+      // Intentionally ignored: fire-and-forget SDK buffer flush must not block/throw to caller
+      this.#flushBuffer().catch(() => {});
     }
 
     return { queued: true };
@@ -220,8 +223,11 @@ export class MeterixClient {
         },
         body: JSON.stringify(payload),
       });
-    } catch {
-      // Silent failure — never propagate to caller
+    } catch (err) {
+      // Intentional non-throwing SDK contract: telemetry delivery errors must not break host app
+      if (typeof console !== "undefined" && console.debug) {
+        console.debug("[MeterixClient] Telemetry delivery failed (ignored by SDK contract):", err);
+      }
     }
   }
 }

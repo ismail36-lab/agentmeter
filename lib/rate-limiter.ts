@@ -1,5 +1,6 @@
 import { Redis } from "@upstash/redis";
 import { Ratelimit } from "@upstash/ratelimit";
+import { isProductionRuntime } from "@/lib/env";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -23,7 +24,7 @@ export const RATE_LIMITS: Record<string, number> = {
 };
 
 // ---------------------------------------------------------------------------
-// In-process sliding-window fallback (no Redis required)
+// In-process sliding-window fallback (strictly for local development / tests)
 // ---------------------------------------------------------------------------
 const memoryStore = new Map<string, number[]>();
 
@@ -31,6 +32,20 @@ export function checkInMemoryRateLimit(
   identifier: string,
   maxLimit: number = 60
 ): RateLimitResult {
+  if (isProductionRuntime()) {
+    console.error(
+      "[rate-limiter] In-memory rate limiting is disabled in production; Upstash Redis must be configured."
+    );
+    return {
+      success: false,
+      allowed: false,
+      limit: maxLimit,
+      remaining: 0,
+      current: maxLimit,
+      retryAfterMs: 60_000,
+    };
+  }
+
   try {
     const now = Date.now();
     const windowMs = 60 * 1000;
@@ -75,7 +90,7 @@ export function checkInMemoryRateLimit(
 }
 
 // ---------------------------------------------------------------------------
-// Upstash Redis (optional — activated when env vars are present)
+// Upstash Redis (required in production — optional in local development)
 // ---------------------------------------------------------------------------
 let redisClient: Redis | null = null;
 const limiterCache = new Map<number, Ratelimit>();
@@ -120,7 +135,7 @@ function getUpstashLimiter(limit: number): Ratelimit | null {
 }
 
 // ---------------------------------------------------------------------------
-// Core async check (Upstash → in-memory fallback)
+// Core async check (Upstash in production; in-memory only in local dev/test)
 // ---------------------------------------------------------------------------
 export async function checkRateLimit(
   identifier: string,
@@ -148,7 +163,7 @@ export async function checkRateLimit(
       };
     } catch (err) {
       console.error("[rate-limiter] Upstash Redis call threw error:", err);
-      if (hasEnvVars) {
+      if (hasEnvVars || isProductionRuntime()) {
         return {
           success: false,
           allowed: false,
@@ -161,8 +176,14 @@ export async function checkRateLimit(
     }
   }
 
-  if (!hasEnvVars) {
+  if (!hasEnvVars && !isProductionRuntime()) {
     return checkInMemoryRateLimit(identifier, customLimit);
+  }
+
+  if (isProductionRuntime() && !hasEnvVars) {
+    console.error(
+      "[rate-limiter] Missing Upstash Redis credentials in production — failing CLOSED."
+    );
   }
 
   return {

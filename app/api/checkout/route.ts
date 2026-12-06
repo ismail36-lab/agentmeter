@@ -28,7 +28,10 @@ async function handleCheckout(req: NextRequest) {
     try {
       const body = await req.json();
       if (body?.plan) plan = body.plan;
-    } catch { }
+    } catch (err) {
+      // Intentionally fall back to query param plan when POST body is empty or non-JSON
+      console.warn("[checkout] Optional POST JSON body parse skipped:", err);
+    }
   }
 
   const requestedPlan = String(plan).toLowerCase();
