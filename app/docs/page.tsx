@@ -25,7 +25,7 @@ import {
 
 export default function DocsPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [baseUrl, setBaseUrl] = useState<string>("https://meterix.app");
+  const [baseUrl, setBaseUrl] = useState<string>("https://meterix.dev");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -80,7 +80,7 @@ with meter.trace(model="claude-3-5-sonnet", metadata={"workflow": "code_review"}
 
   const nodeInstallCode = `npm i meterix`;
 
-  const nodeSnippet = `import { MeterixClient } from "@/lib/meterix";
+  const nodeSnippet = `import { MeterixClient } from "meterix";
 
 // Singleton — initialize once at module level
 const meter = new MeterixClient({
@@ -118,7 +118,7 @@ runMultiCallAgentTask();`;
 
   const vercelSnippet = `// app/api/route.ts — Next.js Route Handler (Vercel Edge / Serverless)
 import { waitUntil } from "@vercel/functions";
-import { MeterixClient, flushWithWaitUntil } from "@/lib/meterix";
+import { MeterixClient, flushWithWaitUntil } from "meterix";
 
 const meter = new MeterixClient({ apiKey: process.env.METERIX_API_KEY });
 
@@ -142,7 +142,7 @@ export async function POST(req: Request) {
 }`;
 
   const shutdownSnippet = `// Node.js Long-Running Server (Express, Fastify, etc.)
-import { MeterixClient } from "@/lib/meterix";
+import { MeterixClient } from "meterix";
 
 // MeterixClient automatically registers these — shown here for reference:
 const meter = new MeterixClient({

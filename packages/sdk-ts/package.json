@@ -1,0 +1,41 @@
+{
+  "name": "meterix",
+  "version": "2.0.0",
+  "description": "Async buffered TypeScript/Node.js SDK for Meterix LLM telemetry and cost tracking.",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "meterix",
+    "llm",
+    "telemetry",
+    "observability",
+    "ai",
+    "cost-tracking"
+  ],
+  "license": "MIT",
+  "homepage": "https://meterix.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/meterix-dev/meterix",
+    "directory": "packages/sdk-ts"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
